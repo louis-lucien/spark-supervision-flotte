@@ -11,6 +11,8 @@ avec Kafka et PostgreSQL autour.
 
 ![Tableau de bord](docs/tableau-de-bord.png)
 
+> 📘 **Nouveau en data engineering ?** Le [guide complet](docs/guide-data-engineering-spark.md) explique le projet de bout en bout et chaque technologie (Kafka, Spark, Structured Streaming, Delta Lake, PostgreSQL, Docker…), avec des analogies, des schémas, des comparaisons, des exercices et des questions d'entretien.
+
 ---
 
 ## Architecture
@@ -270,7 +272,7 @@ producer/          Simulateur de flotte (Python, aiokafka)
 referentiel/       Villes et corridors du Sénégal, partagés par le simulateur, Spark et le tableau de bord
 postgres/          Schéma de la couche de service
 dashboard/         Tableau de bord : FastAPI et une page HTML (Leaflet)
-docs/              Choix techniques, capture d'écran
+docs/              Guide complet pour débutants, choix techniques, capture d'écran
 tests/             Tests bout en bout et panne / exactly-once
 ```
 
