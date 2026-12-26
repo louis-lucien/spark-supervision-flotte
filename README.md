@@ -11,7 +11,7 @@ avec Kafka et PostgreSQL autour.
 
 ![Tableau de bord](docs/tableau-de-bord.png)
 
-> 📘 **Nouveau en data engineering ?** Le [guide complet](docs/guide-data-engineering-spark.md) explique le projet de bout en bout et chaque technologie (Kafka, Spark, Structured Streaming, Delta Lake, PostgreSQL, Docker…), avec des analogies, des schémas, des comparaisons, des exercices et des questions d'entretien.
+> 📘 **Nouveau en data engineering ?** Le [guide complet](docs/guide-data-engineering-spark.md) explique le projet de bout en bout et chaque technologie (Kafka, Spark, Structured Streaming, Delta Lake, PostgreSQL, Docker…), avec des analogies, des schémas, des comparaisons, des exercices, des questions d'entretien et un glossaire. Aussi disponible [en PDF](docs/guide-data-engineering-spark.pdf).
 
 ---
 

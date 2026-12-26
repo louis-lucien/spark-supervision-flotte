@@ -11,12 +11,13 @@ Ce guide s'adresse à quelqu'un qui débute en data engineering. Il part de zér
 
 Chaque notion est d'abord expliquée avec une image de la vie courante, puis précisément, puis avec le code du projet.
 
-> **Conseil de lecture** : lisez les parties 1 à 4 d'une traite (les bases). Les parties 5 à 8 sont le cœur technique : prenez votre temps, ouvrez le code à côté. Les parties 9 à 13 se lisent quand vous voulez passer au niveau « ingénieur ».
+> **Conseil de lecture** : lisez les parties 1 à 4 d'une traite (les bases). Si un mot vous bloque, la partie 0 et le glossaire (partie 15) l'expliquent. Les parties 5 à 8 sont le cœur technique : prenez votre temps, ouvrez le code à côté. Les parties 9 à 13 se lisent quand vous voulez passer au niveau « ingénieur ».
 
 ---
 
 ## Sommaire
 
+0. [Avant de commencer : le vocabulaire de base](#0-avant-de-commencer--le-vocabulaire-de-base)
 1. [Le problème à résoudre](#1-le-problème-à-résoudre)
 2. [Les notions de base du data engineering](#2-les-notions-de-base-du-data-engineering)
 3. [L'architecture d'une plateforme de données](#3-larchitecture-dune-plateforme-de-données)
@@ -32,6 +33,86 @@ Chaque notion est d'abord expliquée avec une image de la vie courante, puis pr�
 13. [Passer en production](#13-passer-en-production)
 14. [Devenir ingénieur data Spark : parcours, exercices, entretien](#14-devenir-ingénieur-data-spark--parcours-exercices-entretien)
 15. [Glossaire](#15-glossaire)
+
+---
+
+## 0. Avant de commencer : le vocabulaire de base
+
+Ce guide utilise des mots d'informatique que l'on croise partout. Cette partie les explique une fois pour toutes, avec une image simple. Les mots plus spécialisés (Spark, Kafka, Delta…) sont expliqués dans leur partie, et **tous** sont repris dans le [glossaire](#15-glossaire) à la fin, par ordre alphabétique.
+
+> **Astuce** : un mot en *italique* entre parenthèses, comme (*throughput*), est le terme anglais. C'est celui que vous lirez dans la documentation et entendrez en entretien : retenez les deux.
+
+### 0.1 La machine
+
+| Mot | Ce que c'est | Image de la vie courante |
+|---|---|---|
+| **Serveur** | un ordinateur (ou un programme) qui rend un service à d'autres : stocker des données, répondre à des pages web… | le guichet d'une administration : il attend les demandes et y répond |
+| **CPU, cœur** | le processeur, la partie qui calcule. Un processeur a plusieurs **cœurs**, chacun peut faire un calcul en même temps que les autres | les cuisiniers d'une cuisine : 6 cœurs = 6 cuisiniers qui travaillent en parallèle |
+| **RAM (mémoire vive)** | la mémoire de travail, très rapide mais effacée quand on éteint | le plan de travail de la cuisine : rapide d'accès, mais limité en place |
+| **Disque** | le stockage durable (SSD, disque dur), plus lent que la RAM | le placard : on y range tout, mais il faut aller chercher |
+| **Processus** | un programme en cours d'exécution, avec sa propre mémoire | un restaurant ouvert |
+| **Thread (fil d'exécution)** | une suite d'instructions à l'intérieur d'un processus. Un processus peut avoir plusieurs threads qui travaillent en même temps | les serveurs d'un même restaurant |
+| **Cluster, nœud** | un groupe de machines qui travaillent ensemble ; chaque machine est un **nœud** | une chaîne de restaurants ; chaque restaurant est un nœud |
+| **Distribué** | un calcul ou un stockage réparti sur plusieurs machines | un déménagement fait par dix personnes au lieu d'une |
+| **Cloud** | des machines louées à la demande chez un fournisseur (AWS, Azure, Google Cloud) | louer une voiture au lieu d'en acheter une |
+
+### 0.2 Les programmes et les langages
+
+| Mot | Ce que c'est | Image |
+|---|---|---|
+| **Open source** | logiciel dont le code est public et gratuit ; tout le monde peut l'utiliser et l'améliorer. Spark, Kafka, Delta, PostgreSQL le sont | une recette publiée que chacun peut cuisiner et améliorer |
+| **Python** | le langage du projet, simple à lire, très utilisé en données | — |
+| **Java, Scala, JVM** | Java et Scala sont deux langages. Ils tournent dans la **JVM** (*Java Virtual Machine*), un programme qui exécute leur code. Spark et Kafka sont écrits en Scala et Java | la JVM est une salle de spectacle : Java et Scala sont des troupes qui jouent dedans |
+| **Bibliothèque** (*library*) | du code déjà écrit, qu'on importe pour ne pas tout refaire (pandas, FastAPI…) | une boîte à outils |
+| **Framework** | une bibliothèque qui impose une façon d'organiser son programme | un plan de maison prêt à remplir |
+| **API** | la façon officielle de demander quelque chose à un programme : la liste des fonctions ou des adresses web qu'il accepte | le menu d'un restaurant : on commande ce qui est au menu, sans entrer en cuisine |
+| **Configuration** | les réglages d'un programme, écrits hors du code (variables, fichiers) | les boutons d'un four : même four, cuissons différentes |
+| **Variable d'environnement** | un réglage passé au programme au démarrage (ex. `ACCEL=60`) | une consigne collée sur la porte avant d'ouvrir |
+| **Log (journal)** | le texte qu'un programme écrit pour dire ce qu'il fait ; on le lit quand quelque chose ne va pas | le carnet de bord d'un navire |
+
+### 0.3 Les données
+
+| Mot | Ce que c'est | Image |
+|---|---|---|
+| **Donnée, enregistrement, ligne** | une information unitaire ; en tableau, une **ligne** (*row*) | une fiche dans un fichier |
+| **Colonne, champ** | une caractéristique de chaque ligne (`vitesse`, `camion_id`) | une case de la fiche |
+| **Table** | un ensemble de lignes qui ont les mêmes colonnes | un classeur de fiches |
+| **Schéma** | la liste des colonnes et de leur type (texte, nombre, date) | le modèle de la fiche à remplir |
+| **JSON** | un format texte très courant pour échanger des données : `{"camion_id": "SN-TRK-010", "vitesse": 62}` | une fiche écrite à la main, lisible par tous |
+| **Base de données** | un logiciel qui stocke des tables et répond à des questions dessus (PostgreSQL) | une bibliothèque avec son bibliothécaire |
+| **SQL** | le langage pour interroger une base : `SELECT camion_id FROM alertes WHERE regle = 'SIPHON'` | la question posée au bibliothécaire |
+| **Requête** (*query*) | une question posée en SQL. Dans Spark Streaming, une **requête de streaming** est un calcul qui tourne en continu | une commande passée au restaurant |
+| **Index** | une structure qui permet de retrouver vite des lignes sans tout lire | l'index à la fin d'un livre |
+| **Transaction, commit** | un groupe de modifications appliqué **en entier ou pas du tout** ; le **commit** est le moment où il devient définitif | un virement bancaire : l'argent quitte un compte et arrive sur l'autre, jamais l'un sans l'autre |
+| **Jointure** (*join*) | combiner deux tables par une colonne commune (positions + référentiel des camions par `camion_id`) | relier la fiche d'un élève à celle de sa classe |
+| **Agrégation** | résumer plusieurs lignes en une (moyenne, somme, comptage) | calculer la moyenne de la classe |
+| **Doublon, dédoublonnage** | la même information reçue deux fois ; le dédoublonnage la supprime | un SMS reçu en double |
+| **Pipeline** | une chaîne d'étapes que les données traversent automatiquement | une chaîne de montage d'usine |
+
+### 0.4 Le réseau et le web
+
+| Mot | Ce que c'est | Image |
+|---|---|---|
+| **Réseau** | les machines reliées entre elles pour échanger | le réseau routier |
+| **Adresse, `localhost`** | l'adresse d'une machine ; `localhost` veut dire « cette machine-ci » | l'adresse d'un immeuble |
+| **Port** | le numéro qui désigne un programme sur une machine : `localhost:8095` est le tableau de bord, `localhost:4040` l'interface Spark | le numéro d'appartement dans l'immeuble |
+| **HTTP, URL** | le protocole du web ; une URL est l'adresse d'une page (`http://localhost:8095`) | la façon de rédiger une lettre et l'adresse sur l'enveloppe |
+| **Client, serveur web** | le navigateur (client) demande une page, le serveur la renvoie | le client et le serveur au restaurant |
+| **Endpoint, API REST** | une adresse web qui renvoie des données plutôt qu'une page (ex. `/api/flotte`) ; REST est la manière la plus courante de les organiser | un guichet spécialisé : « ici, les alertes » |
+| **CDN** | un réseau de serveurs qui distribue des fichiers publics (bibliothèques JavaScript, tuiles de carte) près de l'utilisateur | des dépôts régionaux d'un même grossiste |
+
+### 0.5 Le temps et la mesure
+
+| Mot | Ce que c'est |
+|---|---|
+| **ms** | milliseconde : un millième de seconde |
+| **Horodatage** (*timestamp*) | une date et une heure précises attachées à une donnée |
+| **Latence** | combien de temps il faut pour obtenir un résultat (voir 2.3) |
+| **Débit** (*throughput*) | combien de données sont traitées par seconde (voir 2.3) |
+| **KPI** | indicateur clé (*key performance indicator*) : un chiffre suivi par le métier, comme le nombre d'alertes par minute |
+| **Temps réel** | ici, « en quelques secondes » ; pas forcément instantané |
+
+Avec ces mots en tête, tout le reste du guide se lit sans dictionnaire.
 
 ---
 
@@ -1532,61 +1613,148 @@ Le lac est fait pour analyser de gros volumes. Un tableau de bord fait des milli
 
 ## 15. Glossaire
 
-| Terme | Définition |
+Tous les termes techniques du guide, par ordre alphabétique. Le numéro entre crochets renvoie à la partie où le terme est expliqué en détail.
+
+| Terme | Définition simple |
 |---|---|
-| **ACID** | atomicité, cohérence, isolation, durabilité : les garanties d'une transaction |
-| **Action** | opération Spark qui déclenche un calcul (`count`, `collect`, `write`) |
-| **AQE** | *Adaptive Query Execution* : optimisation du plan pendant l'exécution |
-| **Arrow** | format en mémoire en colonnes, utilisé pour échanger vite entre la JVM et Python |
-| **Batch** | traitement d'un ensemble fini de données d'un coup |
-| **Broadcast** | envoi d'une petite table à tous les executors pour éviter un shuffle |
-| **Broker** | serveur Kafka |
-| **Clé de message** | valeur qui décide de la partition Kafka : même clé, même partition, ordre garanti |
-| **Compactage (Kafka)** | politique de rétention qui ne garde que le dernier message de chaque clé |
-| **Conteneur** | programme en cours d'exécution à partir d'une image Docker, isolé des autres |
-| **Catalyst** | l'optimiseur de requêtes de Spark |
-| **CDC** | *Change Data Capture* : capter les modifications d'une base de données comme un flux |
-| **Checkpoint** | dossier où une requête de streaming sauvegarde offsets, validations et état |
-| **Driver** | processus qui pilote une application Spark |
-| **Event time** | heure à laquelle l'événement s'est produit, écrite dans le message |
-| **Exactly-once** | garantie qu'un message produit son effet une fois et une seule |
-| **Executor** | processus Spark qui exécute les tâches |
-| **foreachBatch** | sortie de streaming qui donne chaque micro-batch comme un DataFrame batch |
-| **GC** | ramasse-miettes : nettoyage automatique de la mémoire Java |
-| **Groupe de consommateurs** | ensemble de programmes qui se partagent les partitions d'un topic Kafka |
-| **Image Docker** | paquet contenant un programme et tout ce dont il a besoin pour s'exécuter |
-| **ISR** | *in-sync replicas* : copies d'une partition Kafka à jour avec le leader |
-| **Idempotent** | qu'on peut répéter sans changer le résultat |
-| **Job / stage / tâche** | unités de travail de Spark : un job contient des stages, un stage des tâches |
-| **Kappa** | architecture où tout est traité comme un flux |
-| **KRaft** | mode de Kafka qui gère ses métadonnées lui-même, sans ZooKeeper |
-| **Lakehouse** | lac de données avec les garanties d'un entrepôt (Delta, Iceberg, Hudi) |
-| **Latence** | délai entre l'événement et le résultat |
-| **Lazy evaluation** | évaluation paresseuse : le calcul n'a lieu qu'à l'action |
-| **Médaillon** | architecture en couches bronze, silver, gold |
-| **MERGE** | insertion ou mise à jour selon qu'une ligne existe déjà |
-| **Micro-batch** | petit lot de données traité à chaque déclenchement en streaming |
-| **Offset** | numéro d'ordre d'un message dans une partition Kafka |
-| **Outbox** | enregistrer un message en base avant de le publier, pour le publier une seule fois |
-| **Parquet** | format de fichier en colonnes, compressé, standard de l'analytique |
-| **Partition** | morceau d'un jeu de données (Spark) ou d'un topic (Kafka) traité en parallèle |
-| **Processing time** | heure à laquelle le système traite l'événement |
-| **Producteur idempotent** | producteur Kafka dont les nouvelles tentatives ne créent pas de doublons |
-| **Réplication** | copie de chaque partition Kafka sur plusieurs brokers |
-| **Rétention** | durée pendant laquelle Kafka garde les messages |
-| **Tuile** | petite image carrée qui compose un fond de carte web |
-| **Upsert** | insertion, ou mise à jour si la ligne existe déjà (`INSERT … ON CONFLICT`) |
-| **Volume Docker** | espace de stockage qui survit à la suppression d'un conteneur |
-| **Shuffle** | redistribution des données entre partitions |
-| **Sink** | sortie d'une requête de streaming |
-| **Skew** | déséquilibre : quelques partitions beaucoup plus grosses que les autres |
-| **State store** | magasin où vit l'état d'une requête de streaming |
-| **Topic** | catégorie de messages dans Kafka |
-| **Trigger** | rythme de déclenchement des micro-batchs |
-| **UDF** | fonction écrite par l'utilisateur et appliquée par Spark |
-| **VACUUM** | effacement des fichiers Delta qui ne sont plus référencés |
-| **Watermark** | limite de retard tolérée, qui permet de finaliser les calculs et de libérer l'état |
-| **Fenêtre** | regroupement des événements par tranche de temps (fixe, glissante, session) |
+| **ACID** | les quatre garanties d'une transaction : **a**tomicité (tout ou rien), **c**ohérence (les règles restent vraies), **i**solation (les transactions ne se gênent pas), **d**urabilité (ce qui est validé n'est pas perdu) [7.2] |
+| **acks** | réglage d'un producteur Kafka : combien de copies doivent confirmer un message avant qu'il soit considéré comme reçu. `acks=all` : toutes les copies à jour [4.3] |
+| **Action (Spark)** | opération qui déclenche vraiment le calcul (`count`, `collect`, `write`). Avant une action, Spark ne fait que noter le plan [5.4] |
+| **Agrégation** | résumer plusieurs lignes en une : somme, moyenne, comptage, maximum [0.3] |
+| **API** | la façon officielle de demander quelque chose à un programme, comme le menu d'un restaurant [0.2] |
+| **API REST** | ensemble d'adresses web (*endpoints*) qui renvoient des données, souvent en JSON [8.4] |
+| **append (mode)** | mode de sortie du streaming : on n'écrit que les nouvelles lignes, jamais de mise à jour [6.4] |
+| **applyInPandasWithState** | fonction de Spark qui permet d'écrire en Python (pandas) une logique qui garde un état par clé d'un micro-batch à l'autre ; utilisée pour la règle ARRET [6.7] |
+| **AQE** | *Adaptive Query Execution* : Spark corrige son plan pendant l'exécution, selon la taille réelle des données [5.7] |
+| **Arrow** | format en mémoire organisé en colonnes, qui permet d'échanger très vite des données entre la JVM et Python [5.8] |
+| **Avro, Protobuf** | formats binaires compacts pour les messages, avec un schéma strict ; alternatives au JSON [4.4] |
+| **Backpressure (contre-pression)** | mécanisme qui ralentit la lecture quand le traitement n'arrive pas à suivre ; dans Spark, `maxOffsetsPerTrigger` limite la taille de chaque micro-batch [6.2] |
+| **Base de données** | logiciel qui stocke des tables et répond à des questions en SQL (PostgreSQL) [0.3] |
+| **Batch** | traitement d'un ensemble fini de données d'un coup, comme le facteur qui passe une fois par jour [2.1] |
+| **Bibliothèque** | code déjà écrit qu'on importe dans son programme [0.2] |
+| **Broadcast** | Spark envoie une petite table à toutes les machines pour éviter un shuffle lors d'une jointure [5.5] |
+| **Broker** | un serveur Kafka : il reçoit, stocke et distribue les messages [4.3] |
+| **Bronze, silver, gold** | les trois couches de l'architecture médaillon : brut, nettoyé, prêt pour le métier [3.2] |
+| **Catalyst** | l'optimiseur de Spark : il réécrit votre requête pour la rendre plus rapide avant de l'exécuter [5.7] |
+| **CDC** | *Change Data Capture* : capter chaque modification d'une base de données et la publier comme un flux (outil : Debezium) [4.4] |
+| **CDN** | réseau de serveurs qui distribue des fichiers publics près de l'utilisateur [0.4] |
+| **Checkpoint** | dossier où une requête de streaming sauvegarde où elle en est (offsets, état). Après une panne, elle repart de là [6.8] |
+| **Clé de message** | valeur qui décide de la partition Kafka : même clé, même partition, donc ordre garanti [4.3] |
+| **Cloud** | machines et services loués à la demande (AWS, Azure, Google Cloud) [0.1] |
+| **Cluster, nœud** | groupe de machines qui travaillent ensemble ; chaque machine est un nœud [0.1] |
+| **Commit** | moment où une transaction devient définitive ; dans Delta, chaque commit est un fichier du journal `_delta_log` [7.2] |
+| **Compactage (Delta)** | regrouper beaucoup de petits fichiers en quelques gros, avec `OPTIMIZE` [7.3] |
+| **Compactage (Kafka)** | politique de rétention qui ne garde que le dernier message de chaque clé [4.3] |
+| **complete (mode)** | mode de sortie du streaming : on réécrit tout le résultat à chaque micro-batch [6.4] |
+| **Conteneur** | programme lancé à partir d'une image Docker, isolé du reste de la machine, comme un conteneur de bateau [8.2] |
+| **Consommateur, producteur** | le programme qui lit des messages dans Kafka, et celui qui en écrit [4.3] |
+| **Contrôleur (Kafka)** | broker chargé de gérer les métadonnées du cluster en mode KRaft [4.3] |
+| **CPU, cœur** | le processeur et ses unités de calcul parallèles [0.1] |
+| **DataFrame** | une table de données manipulée par Spark (ou pandas), avec des colonnes nommées et typées [5.6] |
+| **Data lake (lac de données)** | stockage de fichiers bruts à bas coût (disque, S3), sans garanties de base de données [7.1] |
+| **Databricks** | entreprise fondée par les créateurs de Spark ; propose Spark et Delta Lake en service cloud [5.1] |
+| **Debezium** | outil de CDC qui publie dans Kafka les modifications d'une base [4.4] |
+| **Dédoublonnage** | supprimer les messages reçus plusieurs fois [2.5] |
+| **Delta Lake** | format de table posé sur des fichiers Parquet, avec un journal de transactions qui apporte ACID, MERGE et retour dans le temps [7] |
+| **Distribué** | réparti sur plusieurs machines [0.1] |
+| **Docker, Docker Compose** | Docker emballe un programme avec tout ce dont il a besoin ; Compose lance plusieurs conteneurs ensemble d'une seule commande [8.2] |
+| **Driver** | le processus chef d'une application Spark : il découpe le travail et le distribue [5.2] |
+| **dropDuplicatesWithinWatermark** | fonction de Spark qui supprime les doublons en ne gardant en mémoire que les clés récentes (dans le watermark) [6.7] |
+| **DuckDB, Polars** | moteurs d'analyse très rapides sur une seule machine ; alternatives à Spark pour les petits volumes [12.2] |
+| **Endpoint** | une adresse web précise d'une API, comme `/api/alertes` [0.4] |
+| **Entrepôt de données** (*data warehouse*) | base faite pour l'analyse de gros volumes (Snowflake, BigQuery, Redshift) [3.1] |
+| **ETL, ELT** | *Extract, Transform, Load* : extraire, transformer puis charger les données. ELT : charger d'abord, transformer ensuite dans l'entrepôt [3.1] |
+| **Event time (temps d'événement)** | l'heure où le fait s'est produit, écrite dans le message [2.2] |
+| **Exactly-once (exactement une fois)** | garantie que chaque message produit son effet une fois et une seule, même après une panne [10] |
+| **Executor** | processus Spark qui exécute les tâches que le driver lui confie [5.2] |
+| **FastAPI, uvicorn** | FastAPI : bibliothèque Python pour écrire une API web ; uvicorn : le serveur qui la fait tourner [8.4] |
+| **Fenêtre** | regroupement des événements par tranche de temps : fixe (*tumbling*), glissante (*sliding*) ou par session [6.5] |
+| **Flink** | moteur de streaming événement par événement, concurrent de Spark Structured Streaming, plus rapide sur la latence [12.1] |
+| **foreachBatch** | sortie de streaming qui donne chaque micro-batch comme une table normale, pour écrire où l'on veut (MERGE, PostgreSQL, Kafka) [6.10] |
+| **Framework** | bibliothèque qui impose une façon d'organiser le programme [0.2] |
+| **GC (ramasse-miettes)** | nettoyage automatique de la mémoire Java ; s'il tourne en continu, le programme ralentit beaucoup [5.9] |
+| **Groupe de consommateurs** | programmes qui se partagent les partitions d'un topic pour lire en parallèle [4.3] |
+| **Hachage** (*hash*) | calcul qui transforme une valeur en un nombre ; Kafka s'en sert pour choisir la partition d'une clé [4.3] |
+| **HDFS** | le système de fichiers distribué de Hadoop ; aujourd'hui souvent remplacé par le stockage objet (S3) [12.4] |
+| **Horodatage** (*timestamp*) | date et heure précises attachées à une donnée [0.5] |
+| **HTTP, URL** | le protocole du web, et l'adresse d'une page [0.4] |
+| **Iceberg, Hudi** | formats de table concurrents de Delta Lake [7.4] |
+| **Idempotent** | qu'on peut répéter sans changer le résultat : appuyer deux fois sur le bouton d'appel d'un ascenseur [10.2] |
+| **Image Docker** | paquet figé contenant un programme et tout ce dont il a besoin ; on en lance des conteneurs [8.2] |
+| **Index** | structure qui permet de retrouver vite des lignes, comme l'index d'un livre [8.1] |
+| **ISR** | *in-sync replicas* : les copies d'une partition Kafka à jour avec le leader [4.3] |
+| **Java, Scala, JVM** | deux langages et la machine virtuelle qui exécute leur code ; Spark et Kafka tournent dans la JVM [5.8] |
+| **Job, stage, tâche** | les unités de travail de Spark : un job contient des stages, un stage contient une tâche par partition [5.3] |
+| **Jointure** (*join*) | combiner deux tables par une colonne commune [0.3] |
+| **JSON** | format texte d'échange de données, lisible par l'humain [2.4] |
+| **Kafka** | plateforme qui transporte et conserve des flux de messages, comme un tapis roulant qui garde tout en mémoire [4] |
+| **Kafka Connect, Kafka Streams, ksqlDB** | outils de l'écosystème Kafka : connecteurs sans code, bibliothèque Java de traitement, SQL en continu [4.4] |
+| **Kappa** | architecture où tout est traité comme un flux, même le rejeu de l'historique [3.3] |
+| **KPI** | indicateur clé suivi par le métier [0.5] |
+| **KRaft** | mode de Kafka qui gère ses métadonnées lui-même, sans ZooKeeper [4.3] |
+| **Kubernetes, YARN** | gestionnaires de cluster : ils attribuent les machines et les cœurs aux applications [5.2] |
+| **Lakehouse** | lac de données qui offre les garanties d'un entrepôt, grâce à Delta, Iceberg ou Hudi [3.3] |
+| **Lambda** | architecture avec deux chaînes séparées, une batch et une streaming, dont on fusionne les résultats [3.3] |
+| **Latence** | délai entre l'événement et le résultat [2.3] |
+| **Lazy evaluation (évaluation paresseuse)** | Spark note les transformations et ne calcule qu'au moment d'une action, pour tout optimiser d'un coup [5.4] |
+| **Leader (Kafka)** | la copie principale d'une partition, qui reçoit les écritures ; les autres copies la suivent [4.3] |
+| **Leaflet, tuile** | bibliothèque JavaScript de cartes ; une tuile est une petite image carrée du fond de carte [8.5] |
+| **Log (journal)** | texte écrit par un programme pour dire ce qu'il fait [0.2] |
+| **maxOffsetsPerTrigger** | option Spark qui limite le nombre de messages Kafka lus par micro-batch [6.2] |
+| **Médaillon** | architecture en couches bronze, silver, gold [3.2] |
+| **MERGE** | commande qui insère une ligne si elle est nouvelle, ou la met à jour si elle existe déjà [7.2] |
+| **Micro-batch** | petit lot de données traité à chaque déclenchement en streaming (toutes les 2 s ici) [6.2] |
+| **Offset** | numéro d'ordre d'un message dans une partition Kafka, comme un numéro de page [4.3] |
+| **Open source** | logiciel au code public et gratuit [0.2] |
+| **OPTIMIZE, VACUUM** | commandes d'entretien Delta : regrouper les petits fichiers, puis effacer les fichiers qui ne servent plus [7.3] |
+| **Outbox** | enregistrer un message en base avant de le publier, pour qu'il soit publié une seule fois même après une panne [10.3] |
+| **pandas, UDF pandas** | pandas : bibliothèque Python de tableaux en mémoire. Une UDF pandas est une fonction pandas que Spark applique par paquets, via Arrow [5.8] |
+| **Parquet** | format de fichier en colonnes, compressé, standard de l'analytique [2.4] |
+| **Partition** | morceau d'un jeu de données (Spark) ou d'un topic (Kafka), traité en parallèle des autres [4.3, 5.5] |
+| **Pipeline** | chaîne d'étapes que les données traversent automatiquement [0.3] |
+| **Port** | numéro qui désigne un programme sur une machine (`8095` pour le tableau de bord) [0.4] |
+| **PostgreSQL** | base de données relationnelle open source ; ici, la vitrine qui sert les alertes au tableau de bord [8.1] |
+| **Processing time (temps de traitement)** | l'heure où le système traite l'événement [2.2] |
+| **Processus, thread** | un programme en cours d'exécution, et un fil de travail à l'intérieur [0.1] |
+| **Producteur idempotent** | producteur Kafka dont les nouvelles tentatives ne créent pas de doublons [4.3] |
+| **Py4J** | le pont qui permet à PySpark (Python) de piloter Spark (JVM) [5.8] |
+| **PySpark** | l'interface Python de Spark [5.8] |
+| **RAM** | mémoire de travail rapide, effacée à l'extinction [0.1] |
+| **RDD** | la première API de Spark, bas niveau ; on utilise aujourd'hui les DataFrames [5.6] |
+| **Référentiel** | données de référence qui changent peu (liste des camions, des corridors) [3.2] |
+| **Rejet** | message invalide mis de côté avec la raison de son refus, au lieu d'être perdu [2.5] |
+| **Réplication, facteur de réplication** | copie de chaque partition Kafka sur plusieurs brokers ; le facteur est le nombre de copies [4.3] |
+| **Requête** | une question posée en SQL ; en streaming, un calcul qui tourne en continu [0.3] |
+| **Rétention** | durée pendant laquelle Kafka garde les messages (6 h ici) [4.3] |
+| **RocksDB** | base clé-valeur embarquée que Spark peut utiliser comme magasin d'état [6.9] |
+| **S3, stockage objet** | stockage de fichiers dans le cloud, quasi illimité et peu cher [7.1] |
+| **Schéma** | la liste des colonnes et de leurs types [2.4] |
+| **Schema Registry** | service qui stocke les schémas des messages Kafka et refuse les messages incompatibles [4.4] |
+| **Sérialisation** | transformer un objet en mémoire en octets pour l'envoyer ou le stocker (et l'inverse : désérialisation) [5.8] |
+| **Serveur** | machine ou programme qui rend un service à d'autres [0.1] |
+| **Shuffle** | redistribution des données entre partitions, via le réseau ; c'est l'opération la plus coûteuse de Spark [5.5] |
+| **Sink (sortie)** | destination d'une requête de streaming : Delta, Kafka, PostgreSQL… [6.3] |
+| **Skew (déséquilibre)** | quelques partitions beaucoup plus grosses que les autres, qui ralentissent tout le monde [5.5] |
+| **skipChangeCommits** | option de lecture Delta qui ignore les commits de suppression ou de mise à jour (DELETE de purge) au lieu de s'arrêter [7.3] |
+| **Source** | origine des données d'une requête de streaming : Kafka, Delta, fichiers [6.3] |
+| **Spark** | moteur de calcul distribué qui traite de gros volumes en batch et en streaming [5] |
+| **SQL** | langage pour interroger les tables d'une base [0.3] |
+| **State store (magasin d'état)** | endroit où une requête de streaming garde ce qu'elle doit se rappeler entre deux micro-batchs [6.9] |
+| **Streaming** | traitement en continu des données dès leur arrivée, comme le téléphone [2.1] |
+| **Structured Streaming** | la partie de Spark qui traite les flux comme une table qui grandit sans fin [6] |
+| **Topic** | catégorie de messages dans Kafka, comme une chaîne de télévision [4.3] |
+| **Transaction** | groupe de modifications appliqué en entier ou pas du tout [0.3] |
+| **Transformation (Spark)** | opération qui décrit un calcul (`filter`, `select`, `join`) sans l'exécuter tout de suite [5.4] |
+| **Trigger** | rythme de déclenchement des micro-batchs (2 s ici) [6.2] |
+| **Tungsten** | moteur d'exécution de Spark qui gère la mémoire efficacement et génère du code rapide [5.7] |
+| **txnAppId, txnVersion** | options d'écriture Delta qui marquent chaque micro-batch : si le même lot est réécrit après une panne, Delta l'ignore [7.2] |
+| **UDF** | *user-defined function* : fonction écrite par l'utilisateur et appliquée par Spark à chaque ligne [5.8] |
+| **update (mode)** | mode de sortie du streaming : on écrit seulement les lignes nouvelles ou modifiées [6.4] |
+| **Upsert** | insertion, ou mise à jour si la ligne existe déjà (`INSERT … ON CONFLICT` dans PostgreSQL) [8.1] |
+| **Variable d'environnement** | réglage passé à un programme au démarrage [0.2] |
+| **Volume Docker** | espace de stockage qui survit à la suppression d'un conteneur [8.2] |
+| **Watermark (filigrane)** | limite de retard tolérée : au-delà, Spark considère qu'une fenêtre est finie et libère sa mémoire [6.6] |
+| **ZooKeeper** | ancien système de coordination dont Kafka avait besoin avant KRaft [4.3] |
 
 ---
 
