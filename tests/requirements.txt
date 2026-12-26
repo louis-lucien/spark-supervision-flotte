@@ -1,0 +1,4 @@
+aiokafka==0.12.0
+psycopg[binary]==3.2.3
+deltalake==0.22.3
+pandas==2.2.3

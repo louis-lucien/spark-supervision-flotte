@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centre de supervision de flotte · Sénégal</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --fond: #091217; --panneau: rgba(12, 22, 28, .84); --panneau-plein: #0f1b22; --trait: rgba(120, 160, 175, .18);
+    --texte: #e4ecef; --doux: #8aa0aa; --accent: #2dd4bf; --ok: #34d399; --majeure: #f5a524; --critique: #ff5a4e;
+    --silence: #64748b; --rayon: 12px; --ombre: 0 10px 30px rgba(0, 0, 0, .45);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.45 "Segoe UI", system-ui, sans-serif; background: var(--fond); color: var(--texte); overflow: hidden; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- Bandeau ---------- */
+  header { height: 56px; display: flex; align-items: center; gap: 22px; padding: 0 18px;
+           background: linear-gradient(180deg, #0d1a21, #091217); border-bottom: 1px solid var(--trait); position: relative; z-index: 1000; }
+  .marque { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .marque .logo { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+                  background: rgba(45, 212, 191, .12); border: 1px solid rgba(45, 212, 191, .4); color: var(--accent); font-weight: 700; }
+  .marque b { font-size: 14px; letter-spacing: .3px; display: block; }
+  .marque small { color: var(--doux); font-size: 11px; }
+  nav { display: flex; gap: 4px; background: rgba(255,255,255,.04); border: 1px solid var(--trait); border-radius: 9px; padding: 3px; }
+  nav button { background: none; border: 0; color: var(--doux); font: inherit; padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+  nav button.actif { background: rgba(45, 212, 191, .14); color: var(--accent); }
+  .kpis { display: flex; gap: 6px; margin-left: auto; }
+  .kpi { padding: 4px 12px; border-left: 1px solid var(--trait); min-width: 92px; }
+  .kpi .lib { font-size: 10.5px; color: var(--doux); text-transform: uppercase; letter-spacing: .6px; white-space: nowrap; }
+  .kpi .val { font-size: 19px; font-weight: 600; line-height: 1.15; }
+  .kpi .val small { font-size: 11px; color: var(--doux); font-weight: 400; margin-left: 2px; }
+  .kpi.chaud .val { color: var(--majeure); }
+  .direct { display: flex; align-items: center; gap: 7px; color: var(--doux); font-size: 12px; padding-left: 12px; border-left: 1px solid var(--trait); }
+  .point { width: 8px; height: 8px; border-radius: 50%; background: var(--silence); }
+  .point.ok { background: var(--ok); box-shadow: 0 0 0 0 rgba(52, 211, 153, .7); animation: pouls 2s infinite; }
+  .point.ko { background: var(--critique); }
+  @keyframes pouls { 70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
+
+  /* ---------- Vues ---------- */
+  .vue { display: none; position: absolute; top: 56px; left: 0; right: 0; bottom: 0; }
+  .vue.actif { display: block; }
+  #carte { position: absolute; inset: 0; background: #0b1419; }
+  .flottant { position: absolute; z-index: 500; background: var(--panneau); border: 1px solid var(--trait);
+              border-radius: var(--rayon); box-shadow: var(--ombre); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .flottant h2 { margin: 0; padding: 10px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--doux);
+                 font-weight: 600; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--trait); }
+
+  /* Alertes */
+  #panneau-alertes { top: 14px; right: 14px; bottom: 14px; width: 370px; display: flex; flex-direction: column; }
+  #panneau-alertes h2 .compte { background: rgba(245, 165, 36, .15); color: var(--majeure); border-radius: 10px; padding: 0 7px; font-size: 11px; }
+  .filtres { display: flex; gap: 5px; flex-wrap: wrap; padding: 9px 12px; border-bottom: 1px solid var(--trait); }
+  .filtres button { font: inherit; font-size: 11px; color: var(--doux); background: rgba(255,255,255,.04); border: 1px solid var(--trait);
+                    border-radius: 12px; padding: 2px 9px; cursor: pointer; }
+  .filtres button.actif { color: var(--fond); background: var(--accent); border-color: var(--accent); }
+  #fil { overflow-y: auto; flex: 1; }
+  #fil::-webkit-scrollbar { width: 6px; } #fil::-webkit-scrollbar-thumb { background: var(--trait); border-radius: 3px; }
+  .alerte { position: relative; display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--trait); cursor: pointer; }
+  .alerte:hover { background: rgba(255,255,255,.035); }
+  .alerte .ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 15px;
+                 background: rgba(245, 165, 36, .14); color: var(--majeure); }
+  .alerte.CRITIQUE .ico { background: rgba(255, 90, 78, .15); color: var(--critique); }
+  .alerte.traitee { opacity: .45; }
+  .alerte.nouvelle { animation: flash 2s ease-out; }
+  @keyframes flash { from { background: rgba(255, 90, 78, .22); } to { background: transparent; } }
+  .alerte .l1 { display: flex; align-items: baseline; gap: 6px; }
+  .alerte .regle { font-weight: 600; }
+  .alerte .heure { margin-left: auto; color: var(--doux); font-size: 11px; }
+  .alerte .camion { color: var(--accent); font-size: 12px; font-family: Consolas, monospace; }
+  .alerte .det { color: var(--doux); font-size: 12px; margin-top: 1px; }
+  .alerte .meta { color: #5f7782; font-size: 11px; margin-top: 3px; }
+  .alerte .acq { position: absolute; right: 10px; bottom: 9px; display: none; font: inherit; font-size: 11px; color: var(--accent);
+                 background: rgba(45, 212, 191, .1); border: 1px solid rgba(45, 212, 191, .45); border-radius: 6px; padding: 2px 9px; cursor: pointer; }
+  .alerte:hover .acq { display: block; }
+  .vide { padding: 28px; text-align: center; color: var(--doux); }
+
+  /* Graphiques en bas à gauche */
+  .mini { bottom: 14px; width: 330px; }
+  #mini-minutes { left: 14px; } #mini-rejets { left: 356px; }
+  .mini .corps { padding: 8px 12px 6px; }
+  svg text { font-size: 9.5px; fill: var(--doux); }
+
+  /* Légende */
+  #legende { top: 14px; left: 60px; display: flex; gap: 14px; padding: 8px 14px; font-size: 11.5px; color: var(--doux); }
+  .pastille { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+  /* Leaflet en sombre */
+  .leaflet-bar a, .leaflet-control-layers { background: var(--panneau-plein) !important; color: var(--texte) !important; border-color: var(--trait) !important; }
+  .leaflet-control-layers { border-radius: 10px !important; box-shadow: var(--ombre) !important; }
+  .leaflet-control-layers-expanded { padding: 8px 12px !important; }
+  .leaflet-bar { border: 1px solid var(--trait) !important; box-shadow: var(--ombre) !important; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panneau-plein); color: var(--texte); border: 1px solid var(--trait); }
+  .leaflet-popup-content { margin: 10px 14px; font-size: 12.5px; line-height: 1.5; }
+  .leaflet-tooltip { background: var(--panneau-plein); color: var(--texte); border: 1px solid var(--trait); }
+  .leaflet-control-attribution { background: rgba(9, 18, 23, .7) !important; color: var(--doux) !important; }
+  .leaflet-control-attribution a { color: var(--doux) !important; }
+  .fiche b { color: var(--accent); }
+  .fiche .lig { color: var(--doux); }
+
+  /* ---------- Vue pipeline ---------- */
+  #vue-pipeline { overflow-y: auto; padding: 16px 18px; }
+  .bloc { background: var(--panneau-plein); border: 1px solid var(--trait); border-radius: var(--rayon); margin-bottom: 14px; overflow: hidden; }
+  .bloc h2 { margin: 0; padding: 11px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--doux); border-bottom: 1px solid var(--trait); }
+  .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: right; padding: 8px 12px; border-bottom: 1px solid var(--trait); white-space: nowrap; }
+  th { font-size: 11px; color: var(--doux); font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+  th:first-child, td:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0; }
+  td.nom { font-family: Consolas, monospace; }
+  .couche { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; }
+  .statut { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .statut::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .s-ok { color: var(--ok); } .s-lent { color: var(--majeure); } .s-arret { color: var(--critique); }
+  .note { color: var(--doux); font-size: 12px; padding: 11px 16px; border-top: 1px solid var(--trait); }
+  .barres { padding: 12px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marque"><div class="logo">◈</div><div><b>Centre de supervision de flotte</b><small>Sénégal · Spark Structured Streaming</small></div></div>
+  <nav>
+    <button data-vue="flotte" class="actif">Flotte</button>
+    <button data-vue="pipeline">Pipeline Spark</button>
+  </nav>
+  <div class="kpis">
+    <div class="kpi"><div class="lib">Camions actifs</div><div class="val num" id="k-actifs">—</div></div>
+    <div class="kpi"><div class="lib">Vitesse moy.</div><div class="val num" id="k-vitesse">—</div></div>
+    <div class="kpi"><div class="lib">Alertes 1 h</div><div class="val num" id="k-alertes">—</div></div>
+    <div class="kpi chaud"><div class="lib">À traiter</div><div class="val num" id="k-traiter">—</div></div>
+    <div class="kpi"><div class="lib">Rejets 1 h</div><div class="val num" id="k-rejets">—</div></div>
+    <div class="kpi"><div class="lib">Latence p50</div><div class="val num" id="k-latence">—</div></div>
+  </div>
+  <div class="direct"><span class="point" id="etat-cnx"></span><span class="num" id="heure">—</span></div>
+</header>
+
+<!-- ===================== Vue Flotte ===================== -->
+<section id="vue-flotte" class="vue actif">
+  <div id="carte"></div>
+
+  <div id="legende" class="flottant">
+    <span><i class="pastille" style="background:var(--ok)"></i>En route</span>
+    <span><i class="pastille" style="background:var(--majeure)"></i>Alerte majeure</span>
+    <span><i class="pastille" style="background:var(--critique)"></i>Alerte critique</span>
+    <span><i class="pastille" style="background:var(--silence)"></i>Silencieux &gt; 30 s</span>
+  </div>
+
+  <div id="panneau-alertes" class="flottant">
+    <h2>Alertes <span class="compte num" id="n-alertes">0</span></h2>
+    <div class="filtres" id="filtres">
+      <button data-regle="" class="actif">Toutes</button>
+      <button data-regle="SIPHONNAGE">Siphonnage</button>
+      <button data-regle="LIVRAISON_SUSPECTE">Livraison</button>
+      <button data-regle="SORTIE_CORRIDOR">Corridor</button>
+      <button data-regle="ARRET_PROLONGE">Arrêt</button>
+      <button data-regle="EXCES_VITESSE">Vitesse</button>
+      <button data-regle="SURCHAUFFE">Surchauffe</button>
+    </div>
+    <div id="fil"><div class="vide">Chargement…</div></div>
+  </div>
+
+  <div id="mini-minutes" class="flottant mini"><h2>Alertes par minute · 30 min</h2><div class="corps" id="g-minutes"></div></div>
+  <div id="mini-rejets" class="flottant mini"><h2>Rejets par motif · 1 h</h2><div class="corps" id="g-rejets"></div></div>
+</section>
+
+<!-- ===================== Vue Pipeline ===================== -->
+<section id="vue-pipeline" class="vue">
+  <div class="bloc">
+    <h2>Requêtes Structured Streaming · 5 dernières minutes</h2>
+    <div style="overflow-x:auto">
+      <table class="num">
+        <thead><tr>
+          <th>Requête</th><th>Statut</th><th>Micro-batchs</th><th>Durée moy.</th><th>Durée max</th>
+          <th>Débit /s</th><th>Occupation</th><th>Lignes d'état</th><th>Watermark</th><th>Fraîcheur</th>
+          <th>Écartées (retard)</th><th>Doublons écartés</th>
+        </tr></thead>
+        <tbody id="t-requetes"><tr><td colspan="12" class="vide">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="note">
+      Mesures envoyées par un <b>StreamingQueryListener</b> à chaque micro-batch (déclenchement toutes les 2 s).
+      <b>Débit</b> = lignes reçues sur 5 min ÷ durée. <b>Occupation</b> = part du temps passée à traiter :
+      proche de 100 %, la requête enchaîne les micro-batchs sans pause (elle suit le flux, mais sans marge).
+      <b>Fraîcheur</b> = âge des données traitées : (maintenant − watermark) − tolérance au désordre réglée dans Spark
+      (20 s pour les fenêtres, 60 s pour le dédoublonnage et les jointures).
+      « En retard » : données de plus de 60 s. « Saturée » : occupation de 95 % ou plus.
+      « Arrêtée » : aucun micro-batch depuis 60 s.
+      <span class="couche" style="background:#c08457;margin-left:8px"></span>bronze
+      <span class="couche" style="background:#94a3b8;margin-left:8px"></span>silver
+      <span class="couche" style="background:#2dd4bf;margin-left:8px"></span>gold
+    </div>
+  </div>
+  <div class="deux">
+    <div class="bloc"><h2>Durée moyenne des micro-batchs (ms) · dernière minute</h2><div class="barres" id="g-durees"></div></div>
+    <div class="bloc">
+      <h2>Latence de détection par règle · 15 min</h2>
+      <table class="num"><thead><tr><th>Règle</th><th>Alertes</th><th>p50</th><th>p95</th></tr></thead><tbody id="t-latence"></tbody></table>
+      <div class="note">Temps entre l'événement (horodatage du camion) et l'écriture de l'alerte dans PostgreSQL.</div>
+    </div>
+  </div>
+</section>
+
+<script>
+const REGLES = { SIPHONNAGE: "Siphonnage", LIVRAISON_SUSPECTE: "Livraison suspecte", SORTIE_CORRIDOR: "Sortie de corridor",
+                 ARRET_PROLONGE: "Arrêt prolongé", EXCES_VITESSE: "Excès de vitesse", SURCHAUFFE: "Surchauffe moteur" };
+const ICONES = { SIPHONNAGE: "⛽", LIVRAISON_SUSPECTE: "📦", SORTIE_CORRIDOR: "↯", ARRET_PROLONGE: "⏸", EXCES_VITESSE: "⚡", SURCHAUFFE: "🌡" };
+const CRITIQUES = new Set(["SIPHONNAGE", "LIVRAISON_SUSPECTE"]);
+const COUL = { ok: "#34d399", MAJEURE: "#f5a524", CRITIQUE: "#ff5a4e", silence: "#64748b" };
+const COUL_ROUTES = ["#2dd4bf", "#facc15", "#7dd3fc", "#f9a8d4", "#c4b5fd", "#fdba74"];   // vives : lisibles sur le satellite
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hm = (iso) => iso ? new Date(iso).toLocaleTimeString("fr-FR") : "—";
+const num = (n) => n == null ? "—" : Number(n).toLocaleString("fr-FR");
+async function api(url, opts) { const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+// ---------- Onglets ----------
+let vue = "flotte";
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("actif", x === b));
+  vue = b.dataset.vue;
+  document.querySelectorAll(".vue").forEach((v) => v.classList.toggle("actif", v.id === "vue-" + vue));
+  if (vue === "flotte") carte.invalidateSize();
+  rafraichir();
+});
+
+// ---------- Carte ----------
+const carte = L.map("carte", { zoomControl: false, attributionControl: true }).setView([14.4, -14.8], 7);
+L.control.zoom({ position: "topleft" }).addTo(carte);
+// Fond satellite (Esri World Imagery, sans clé) + noms de lieux ; fond « plan » sombre au choix.
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const satellite = L.layerGroup([
+  L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 17, attribution: "Imagerie © Esri, Maxar, Earthstar Geographics" }),
+  L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 17 }),
+]).addTo(carte);
+const plan = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+  { maxZoom: 17, attribution: "© OpenStreetMap, © CARTO" });
+L.control.layers({ "Satellite": satellite, "Plan sombre": plan }, null, { position: "topleft", collapsed: true }).addTo(carte);
+const marqueurs = new Map();
+
+api("/api/reseau").then(({ villes, routes }) => {
+  const tous = [];
+  Object.entries(routes).forEach(([rid, r], i) => {
+    tous.push(...r.points);
+    // liseré sombre + trait vif : le corridor reste lisible sur l'imagerie
+    L.polyline(r.points, { color: "#05090c", weight: 7, opacity: .6 }).addTo(carte);
+    L.polyline(r.points, { color: COUL_ROUTES[i % COUL_ROUTES.length], weight: 3, opacity: .95 })
+      .bindTooltip(`<b>${rid}</b> · ${esc(r.nom)}`, { sticky: true }).addTo(carte);
+  });
+  Object.values(villes).forEach((v) => {
+    L.circleMarker([v.lat, v.lon], { radius: v.depot ? 6 : 3.5, color: "#e4ecef", weight: 1.5, fillColor: v.depot ? "#2dd4bf" : "#091217", fillOpacity: 1 })
+      .bindTooltip(esc(v.nom) + (v.depot ? " · dépôt" : "")).addTo(carte);
+  });
+  // Cadrage sur le réseau, en laissant la place au panneau des alertes à droite
+  carte.fitBounds(L.latLngBounds(tous), { paddingTopLeft: [40, 60], paddingBottomRight: [400, 150] });
+});
+
+function couleurCamion(c) {
+  if (c.silencieux) return COUL.silence;
+  if (c.alerte_recente) return CRITIQUES.has(c.alerte_recente) ? COUL.CRITIQUE : COUL.MAJEURE;
+  return COUL.ok;
+}
+
+function majCarte(camions) {
+  const vus = new Set();
+  camions.forEach((c) => {
+    vus.add(c.camion_id);
+    const coul = couleurCamion(c);
+    const info = `<div class="fiche"><b>${esc(c.camion_id)}</b> · ${esc(c.chauffeur)}<br>`
+      + `<span class="lig">Mission ${esc(c.mission_id)} · ${esc(c.route_id)}</span><br>`
+      + `${num(c.vitesse_kmh)} km/h · carburant ${num(c.carburant_pct)} % · moteur ${num(c.temp_moteur_c)} °C<br>`
+      + `<span class="lig">Dernier relevé : ${hm(c.heure)}</span>`
+      + (c.alerte_recente ? `<br><span style="color:${coul};font-weight:600">${ICONES[c.alerte_recente] || ""} ${REGLES[c.alerte_recente] || c.alerte_recente}</span>` : "")
+      + "</div>";
+    let m = marqueurs.get(c.camion_id);
+    if (!m) {
+      m = L.circleMarker([c.lat, c.lon], { radius: 5, weight: 1.5, color: "#091217", fillOpacity: 1 }).addTo(carte).bindPopup("");
+      m.suivi = { lat: c.lat, lon: c.lon, t: Date.parse(c.heure), vlat: 0, vlon: 0, recu: Date.now(), aff: [c.lat, c.lon] };
+      marqueurs.set(c.camion_id, m);
+    }
+    // Nouveau relevé : on en déduit la vitesse de déplacement sur la carte (degrés par ms)
+    const s = m.suivi, t = Date.parse(c.heure);
+    if (t > s.t) {
+      const dt = t - s.t, dlat = c.lat - s.lat, dlon = c.lon - s.lon;
+      const plausible = dt < 60000 && Math.abs(dlat) + Math.abs(dlon) < 1;   // pas de saut de mission
+      s.vlat = plausible && !c.silencieux && c.vitesse_kmh >= 3 ? dlat / dt : 0;
+      s.vlon = plausible && !c.silencieux && c.vitesse_kmh >= 3 ? dlon / dt : 0;
+      if (!plausible) s.aff = [c.lat, c.lon];
+      Object.assign(s, { lat: c.lat, lon: c.lon, t, recu: Date.now() });
+    }
+    if (c.silencieux) { s.vlat = 0; s.vlon = 0; }
+    const enAlerte = !!c.alerte_recente && !c.silencieux;
+    m.setStyle({ fillColor: coul, radius: enAlerte ? 8 : 5, color: enAlerte ? "#fff" : "#091217", weight: enAlerte ? 2 : 1.5 });
+    if (enAlerte) m.bringToFront();
+    m.setPopupContent(info);
+  });
+  for (const [id, m] of marqueurs) if (!vus.has(id)) { carte.removeLayer(m); marqueurs.delete(id); }
+}
+
+// Animation : entre deux relevés, chaque camion continue sur sa lancée (extrapolation plafonnée à 10 s),
+// puis glisse en douceur vers la position réelle quand le relevé suivant arrive : pas de saut, pas de figé.
+let derniereImage = 0;
+function animer(maintenant) {
+  if (vue === "flotte" && maintenant - derniereImage > 60) {          // ~16 images/s : suffisant et léger
+    derniereImage = maintenant;
+    const now = Date.now();
+    for (const m of marqueurs.values()) {
+      const s = m.suivi, e = Math.min(now - s.recu, 10000);
+      const cible = [s.lat + s.vlat * e, s.lon + s.vlon * e];
+      s.aff = [s.aff[0] + (cible[0] - s.aff[0]) * 0.18, s.aff[1] + (cible[1] - s.aff[1]) * 0.18];
+      m.setLatLng(s.aff);
+    }
+  }
+  requestAnimationFrame(animer);
+}
+requestAnimationFrame(animer);
+
+// ---------- Graphiques en barres (SVG) ----------
+function barres(el, donnees, etiquette, valeur, couleur, H = 92) {
+  if (!donnees.length) { el.innerHTML = '<div class="vide" style="padding:14px">Aucune donnée</div>'; return; }
+  const W = Math.max(el.clientWidth - 26, 160), bas = 16, max = Math.max(...donnees.map(valeur), 1);
+  const l = W / donnees.length, pas = Math.ceil(donnees.length / 8);
+  el.innerHTML = `<svg width="${W}" height="${H}">` + donnees.map((d, i) => {
+    const h = Math.max((valeur(d) / max) * (H - bas - 14), 1);
+    return `<rect x="${i * l + 1.5}" y="${H - bas - h}" width="${Math.max(l - 3, 2)}" height="${h}" rx="2" fill="${couleur(d)}"><title>${esc(etiquette(d))} : ${valeur(d)}</title></rect>`
+      + (l > 22 ? `<text x="${i * l + l / 2}" y="${H - bas - h - 3}" text-anchor="middle">${valeur(d)}</text>` : "")
+      + (i % pas === 0 ? `<text x="${i * l + l / 2}" y="${H - 3}" text-anchor="middle">${esc(etiquette(d))}</text>` : "");
+  }).join("") + "</svg>";
+}
+
+// ---------- Fil d'alertes ----------
+let regle = "";
+const dejaVues = new Set();
+let premierChargement = true;
+function majFil(alertes) {
+  $("n-alertes").textContent = alertes.filter((a) => !a.acquittee_le).length;
+  if (!alertes.length) { $("fil").innerHTML = '<div class="vide">Aucune alerte</div>'; return; }
+  $("fil").innerHTML = alertes.map((a) => {
+    const nouvelle = !premierChargement && !dejaVues.has(a.alert_id);
+    dejaVues.add(a.alert_id);
+    const etat = a.acquittee_le
+      ? `✓ traitée par ${esc(a.operateur)} à ${hm(a.acquittee_le)}${a.commentaire ? " — " + esc(a.commentaire) : ""}`
+      : `${esc(a.route_id || "")} · détectée en ${a.latence_s ?? "—"} s`;
+    return `<div class="alerte ${esc(a.gravite)} ${a.acquittee_le ? "traitee" : ""} ${nouvelle ? "nouvelle" : ""}"
+                 data-lat="${a.lat ?? ""}" data-lon="${a.lon ?? ""}" data-camion="${esc(a.camion_id)}">
+      <div class="ico">${ICONES[a.regle] || "!"}</div>
+      <div>
+        <div class="l1"><span class="regle">${REGLES[a.regle] || esc(a.regle)}</span><span class="heure num">${hm(a.heure_evenement)}</span></div>
+        <div class="camion">${esc(a.camion_id)}</div>
+        <div class="det">${esc(a.details)}</div>
+        <div class="meta">${etat}</div>
+      </div>
+      ${a.acquittee_le ? "" : `<button class="acq" data-acq="${esc(a.alert_id)}">Acquitter</button>`}
+    </div>`;
+  }).join("");
+  premierChargement = false;
+}
+
+$("fil").addEventListener("click", async (e) => {
+  const acq = e.target.dataset.acq;
+  if (acq) {
+    e.stopPropagation();
+    const operateur = localStorage.getItem("operateur") || prompt("Votre nom (opérateur) :");
+    if (!operateur) return;
+    localStorage.setItem("operateur", operateur);
+    const commentaire = prompt("Commentaire (facultatif) :") || null;
+    await api(`/api/alertes/${encodeURIComponent(acq)}/acquitter`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operateur, commentaire }) });
+    rafraichir();
+    return;
+  }
+  // clic sur une alerte : la carte se centre sur le lieu et ouvre la fiche du camion
+  const carteAlerte = e.target.closest(".alerte");
+  if (!carteAlerte || !carteAlerte.dataset.lat) return;
+  carte.flyTo([Number(carteAlerte.dataset.lat), Number(carteAlerte.dataset.lon)], 11, { duration: .8 });
+  const m = marqueurs.get(carteAlerte.dataset.camion);
+  if (m) setTimeout(() => m.openPopup(), 850);
+});
+$("filtres").addEventListener("click", (e) => {
+  if (e.target.dataset.regle === undefined) return;
+  regle = e.target.dataset.regle;
+  document.querySelectorAll("#filtres button").forEach((b) => b.classList.toggle("actif", b === e.target));
+  rafraichir();
+});
+
+// ---------- Vue Pipeline ----------
+const COULEUR_COUCHE = (r) => r.startsWith("bronze") ? "#c08457" : r.startsWith("silver") ? "#94a3b8" : "#2dd4bf";
+function statut(r) {
+  if (r.dernier_batch_s > 60) return '<span class="statut s-arret">arrêtée</span>';
+  // Retard réel : données trop vieilles, ou la requête traite moins vite que le flux n'arrive.
+  // (On ne compare plus les débits instantanés de chaque batch : ils exagèrent les arrivées par paquets.)
+  if (r.fraicheur_s != null && r.fraicheur_s > 60) return '<span class="statut s-arret">en retard</span>';
+  if (r.occupation_pct >= 95) return '<span class="statut s-lent">saturée</span>';
+  return '<span class="statut s-ok">active</span>';
+}
+function majPipeline({ requetes, duree_par_minute, latence }) {
+  $("t-requetes").innerHTML = requetes.length ? requetes.map((r) => `<tr>
+    <td class="nom"><span class="couche" style="background:${COULEUR_COUCHE(r.requete)}"></span>${esc(r.requete)}</td><td>${statut(r)}</td><td>${num(r.batchs)}</td>
+    <td>${num(r.duree_moy_ms)} ms</td><td>${num(r.duree_max_ms)} ms</td>
+    <td>${num(r.debit_par_s)}</td><td>${r.occupation_pct == null ? "—" : r.occupation_pct + " %"}</td><td>${num(r.lignes_etat)}</td>
+    <td>${hm(r.watermark)}</td><td title="${r.retard_s == null ? "" : `watermark à ${r.retard_s} s − tolérance ${r.tolerance_s} s`}">${r.fraicheur_s == null ? "—" : r.fraicheur_s + " s"}</td>
+    <td>${num(r.ecartees_retard)}</td><td>${num(r.doublons_ecartes)}</td></tr>`).join("")
+    : '<tr><td colspan="12" class="vide">Aucun micro-batch depuis 5 minutes : le pipeline est-il démarré ?</td></tr>';
+  const derniere = {};
+  duree_par_minute.forEach((d) => { derniere[d.requete] = d; });
+  barres($("g-durees"), Object.values(derniere), (d) => d.requete.replace("silver_", "s_").replace("gold_", "g_"),
+         (d) => Number(d.ms), (d) => COULEUR_COUCHE(d.requete), 170);
+  $("t-latence").innerHTML = latence.map((l) => `<tr><td>${ICONES[l.regle] || ""} ${REGLES[l.regle] || esc(l.regle)}</td><td>${num(l.alertes)}</td>
+    <td>${l.p50_s ?? "—"} s</td><td>${l.p95_s ?? "—"} s</td></tr>`).join("");
+}
+
+// ---------- Rafraîchissement (toutes les 3 s) ----------
+async function rafraichir() {
+  try {
+    if (vue === "flotte") {
+      const [f, alertes, p] = await Promise.all([api("/api/flotte"),
+        api("/api/alertes" + (regle ? "?regle=" + regle : "")), api("/api/pipeline")]);
+      const k = f.kpi;
+      $("k-actifs").innerHTML = `${num(k.camions_actifs)}<small>/ ${num(k.camions_total)}</small>`;
+      $("k-vitesse").innerHTML = `${num(k.vitesse_moy)}<small>km/h</small>`;
+      $("k-alertes").textContent = num(k.alertes_heure);
+      $("k-traiter").textContent = num(k.a_traiter);
+      $("k-rejets").textContent = num(k.rejets_heure);
+      const lat = p.latence.map((l) => Number(l.p50_s)).filter((x) => !isNaN(x)).sort((a, b) => a - b);
+      $("k-latence").innerHTML = lat.length ? `${lat[Math.floor(lat.length / 2)]}<small>s</small>` : "—";
+      majCarte(f.camions);
+      majFil(alertes);
+      barres($("g-minutes"), f.alertes_par_minute, (d) => d.minute, (d) => Number(d.n), () => "#f5a524");
+      barres($("g-rejets"), f.rejets, (d) => d.motif.replace("_INVALIDE", "").replace("CAMION_", "").toLowerCase(),
+             (d) => Number(d.n), () => "#94a3b8");
+    } else {
+      majPipeline(await api("/api/pipeline"));
+    }
+    $("etat-cnx").className = "point ok";
+  } catch (e) {
+    $("etat-cnx").className = "point ko";
+  }
+  $("heure").textContent = new Date().toLocaleTimeString("fr-FR");
+}
+rafraichir();
+setInterval(rafraichir, 3000);
+</script>
+</body>
+</html>

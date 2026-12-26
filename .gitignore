@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+# données produites par le pipeline (volumes Docker, mais au cas où)
+data/
+lake/
+checkpoints/

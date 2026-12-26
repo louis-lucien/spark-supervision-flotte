@@ -1,0 +1,132 @@
+name: spark-supervision-flotte
+
+services:
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:49092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:49092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx384m -Xms384m"
+      KAFKA_LOG_RETENTION_HOURS: 6          # le lac Delta (bronze) garde l'historique, Kafka n'est qu'un tampon
+      KAFKA_LOG_SEGMENT_BYTES: 52428800
+    ports:
+      - "49092:49092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        for t in positions livraisons alertes-flotte; do
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1;
+        done
+    restart: "no"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: flotte
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres     # valeur de démonstration
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d flotte"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Pipeline Spark Structured Streaming (mode local) : bronze → silver → gold
+  spark:
+    build: ./spark
+    image: spark-supervision-flotte-spark:1.0
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PG_DSN: postgresql://postgres:postgres@postgres:5432/flotte
+      RESEAU: /opt/referentiel/reseau.json
+      SPARK_MASTER: local[6]        # 6 tâches en parallèle pour 9 requêtes (local[4] : files d'attente)
+      SPARK_DRIVER_MEMORY: 1800m   # 1400m : mémoire Java saturée, ramasse-miettes en continu
+    ports:
+      - "4040:4040"     # interface Spark (onglet « Structured Streaming »)
+    volumes:
+      - donnees:/data   # lac Delta (/data/lake) et checkpoints (/data/checkpoints)
+      - ./referentiel:/opt/referentiel:ro
+      - ./spark/app:/opt/pipeline/app:ro   # code PySpark monté : une modification = un simple redémarrage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  producer:
+    build:
+      context: .
+      dockerfile: producer/Dockerfile
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      RESEAU: /srv/referentiel/reseau.json
+      TRUCKS: "150"
+      ACCEL: "60"          # déplacement accéléré ×60 pour la démonstration : les vitesses publiées restent réelles
+      SCENARIO_EVERY: "20"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # Tableau de bord : http://localhost:8095 (carte, alertes, santé du pipeline)
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    environment:
+      PG_DSN: postgresql://postgres:postgres@postgres:5432/flotte
+      RESEAU: /srv/referentiel/reseau.json
+    ports:
+      - "8095:8000"
+    volumes:
+      - ./dashboard/app.py:/srv/app.py:ro          # code monté : une modification = un simple redémarrage
+      - ./dashboard/index.html:/srv/index.html:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Tests : docker compose --profile test run --rm tests python e2e_check.py
+  tests:
+    build: ./tests
+    profiles: ["test"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PG_DSN: postgresql://postgres:postgres@postgres:5432/flotte
+      LAKE: /data/lake
+    volumes:
+      - donnees:/data:ro     # lecture du lac Delta (bibliothèque deltalake, sans Spark)
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+volumes:
+  donnees:
+  pgdata:
