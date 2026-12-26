@@ -15,24 +15,117 @@ avec Kafka et PostgreSQL autour.
 
 ## Architecture
 
+### Vue d'ensemble
+
+```mermaid
+flowchart LR
+    SIM["🚚 Simulateur<br/>150 camions · 1 position / 2 s<br/>+ désordre, retards, doublons,<br/>messages invalides, scénarios suspects"]
+
+    subgraph KAFKA["Kafka"]
+        KP[("positions")]
+        KL[("livraisons")]
+        KA[("alertes-flotte")]
+    end
+
+    subgraph SPARK["Spark Structured Streaming · 1 application, 9 requêtes"]
+        B["🥉 Bronze<br/>archive brute<br/>(rejeu, audit)"]
+        S["🥈 Silver<br/>validation · rejets motivés<br/>dédoublonnage"]
+        G["🥇 Gold<br/>6 règles d'alerte<br/>KPI · dernières positions"]
+    end
+
+    subgraph STOCKAGE["Stockage"]
+        D[("Delta Lake<br/>bronze · silver · gold")]
+        PG[("PostgreSQL<br/>couche de service")]
+    end
+
+    UI["🗺️ Tableau de bord<br/>FastAPI + Leaflet<br/>localhost:8095"]
+
+    SIM --> KP
+    SIM --> KL
+    KP --> B
+    KL --> B
+    KP --> S
+    KL --> S
+    S --> G
+    B --> D
+    S --> D
+    G --> D
+    G --> PG
+    PG -- "outbox" --> KA
+    PG --> UI
+
+    classDef bronze fill:#f3e2d3,stroke:#a0522d,color:#3b1f0e
+    classDef silver fill:#e5e9ee,stroke:#64748b,color:#1e293b
+    classDef gold fill:#fdf3c4,stroke:#b8860b,color:#3d2c00
+    classDef stock fill:#e0f2f1,stroke:#0f766e,color:#083d38
+    class B bronze
+    class S silver
+    class G gold
+    class D,PG stock
 ```
- producer (Python)                       Spark Structured Streaming (une application, 9 requêtes)
- ─────────────────                       ─────────────────────────────────────────────────────────
- 150 camions, 1 position / 2 s     ┌──►  bronze   Kafka → Delta brut, archive (rejeu, audit)
- + confirmations de livraison      │
- + défauts : désordre, retards,    ├──►  silver   validation + rejets motivés + dédoublonnage
-   doublons, messages invalides    │              → silver/positions, silver/livraisons, silver/rejets
- + 1 scénario suspect / 20 s       │                       │
-            │                      │                       ▼
-            ▼                      │     gold     5 requêtes lisent silver (Delta) en flux :
-   Kafka « positions »  ───────────┤              4 règles d'alerte, KPI par minute ; la carte lit Kafka
-   Kafka « livraisons » ───────────┘                       │
-                                                           ▼
-                              Delta gold/alertes + PostgreSQL (couche de service) + Kafka « alertes-flotte »
-                                                           │
-                                                           ▼
-                                        Tableau de bord FastAPI + Leaflet (http://localhost:8095)
+
+### Les 9 requêtes en détail
+
+Chaque requête a son propre checkpoint : après une panne, chacune repart de son dernier micro-batch validé.
+
+```mermaid
+flowchart LR
+    KP[("Kafka<br/>positions")]
+    KL[("Kafka<br/>livraisons")]
+
+    QB["bronze"]
+    QSP["silver_positions"]
+    QSL["silver_livraisons"]
+
+    TB[("bronze/flux")]
+    TSP[("silver/positions")]
+    TSL[("silver/livraisons")]
+    TSR[("silver/rejets<br/>+ PostgreSQL rejets")]
+
+    QF["gold_fenetres<br/>vitesse · surchauffe · siphonnage"]
+    QA["gold_arret<br/>arrêt prolongé"]
+    QC["gold_corridor<br/>sortie de corridor"]
+    QL["gold_livraison<br/>livraison suspecte"]
+    QK["gold_kpi"]
+    QGP["gold_positions"]
+
+    TA[("gold/alertes<br/>+ PostgreSQL alertes<br/>+ Kafka alertes-flotte")]
+    PK[("PostgreSQL<br/>kpi_minute")]
+    PP[("PostgreSQL<br/>positions (carte)")]
+
+    KP --> QB
+    KL --> QB
+    QB --> TB
+    KP --> QSP
+    KL --> QSL
+    QSP --> TSP
+    QSP --> TSR
+    QSL --> TSL
+    TSP --> QF
+    TSP --> QA
+    TSP --> QC
+    TSP --> QL
+    TSL --> QL
+    TSP --> QK
+    KP --> QGP
+    QF --> TA
+    QA --> TA
+    QC --> TA
+    QL --> TA
+    QK --> PK
+    QGP --> PP
+
+    classDef bronze fill:#f3e2d3,stroke:#a0522d,color:#3b1f0e
+    classDef silver fill:#e5e9ee,stroke:#64748b,color:#1e293b
+    classDef gold fill:#fdf3c4,stroke:#b8860b,color:#3d2c00
+    classDef sortie fill:#e0f2f1,stroke:#0f766e,color:#083d38
+    class QB,TB bronze
+    class QSP,QSL,TSP,TSL,TSR silver
+    class QF,QA,QC,QL,QK,QGP gold
+    class TA,PK,PP sortie
 ```
+
+Lecture du schéma : les rectangles sont des requêtes Spark, les cylindres des tables ou des topics. La carte (`gold_positions`) lit Kafka directement pour se rafraîchir toutes les 3 à 4 s.
 
 | Composant | Rôle |
 |---|---|
